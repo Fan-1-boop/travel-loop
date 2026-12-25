@@ -286,6 +286,7 @@ sequenceDiagram
 - 条目 `type`：`spot` 景点 / `food` 餐饮 / `transit` 交通 / `hotel` 住宿 / `note` 提示。
 - `budget`（逐条预算）单位是元、口径为 `people` 人合计；`costCat` 对应 `budget.cats` 中的分类。
 - 打卡与记账状态存在 `checkins[itemId] = { checked, note, actualCost, hasIssue }`；`actualCost` 为 `null` 表示未记录，**不等于 0**。
+- 条目 `id` 在整份行程内全局唯一（跨天重复会被自动改名）；`links[].u` 只接受 `http(s)://` 与 `mailto:`，其余协议（如 `javascript:`）在规范化与渲染时都会被丢弃。
 - 任何字段缺失都会被 `normalizeTrip` 容错补齐，手写一份最小 JSON 也能直接导入。
 
 ---
@@ -381,7 +382,7 @@ python -m http.server 8080   # 打开 http://localhost:8080；也可直接双击
 ### 第 3 步（可选）：开启云备份
 
 1. [Supabase](https://supabase.com/) 新建免费项目。
-2. SQL Editor 执行 [`supabase/schema.sql`](supabase/schema.sql)（建表 + 开启 RLS）。
+2. SQL Editor 执行 [`supabase/schema.sql`](supabase/schema.sql)（建表 + 开启 RLS；主键为 `(owner_id, id)`，旧版按 `id` 单列主键建过表的请按 SQL 文件顶部注释迁移）。
 3. Authentication → Providers 启用 Email，并关闭「Confirm email」。
 4. App **设置 → 云端备份**填入项目 URL 和 anon public key → 注册 / 登录 → 上传或拉取行程。
 
@@ -409,7 +410,8 @@ python -m http.server 8080   # 打开 http://localhost:8080；也可直接双击
 
 ```text
 travel-loop/
-├── index.html                  单页入口（无构建，按序加载脚本）
+├── index.html                  单页入口（无构建，按序加载脚本；含 CSP 限制）
+├── package.json                仅用于 `npm test`，无运行时依赖
 ├── css/app.css                 全部样式（含响应式与打印样式）
 ├── js/
 │   ├── schema.js               trip.json 规范化 / 预算统计 / AI 提示词 / JSON 抽取 / Markdown 导出
@@ -417,11 +419,13 @@ travel-loop/
 │   ├── llm.js                  OpenAI 兼容 Chat Completions 客户端（SSE 流式）
 │   ├── app.js                  路由 / 页面渲染 / 编辑弹窗 / 打卡记账 / AI 对话编排
 │   └── sample.js               首次打开载入的示例行程
+├── tests/schema.test.js        核心逻辑测试（node:test，无第三方依赖；`npm test` 或 `node --test`）
+├── .github/workflows/ci.yml    CI：语法检查 + 单元测试
 ├── skill/
-│   ├── SKILL.md                攻略制作 Skill（给外部 AI Agent）
+│   ├── SKILL.md                攻略制作 Skill（给外部 AI Agent；name 为 travel-loop-guide）
 │   ├── references/trip-json.md trip.json 字段规范
 │   └── examples/sample-trip.json 完整示例（6 天 36 条目）
-├── supabase/schema.sql         可选云备份：建表 + RLS
+├── supabase/schema.sql         可选云备份：建表 + RLS（主键 owner_id + id）
 ├── docs/                       README 配图
 ├── README.md
 └── LICENSE (MIT)

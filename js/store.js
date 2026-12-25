@@ -41,7 +41,11 @@
   }
 
   function saveSettings(settings) {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    } catch (e) {
+      throw new Error('保存设置失败：浏览器禁用了本地存储或空间已满');
+    }
     return settings;
   }
 
@@ -52,7 +56,11 @@
     } catch (e) { return []; }
   }
   function writeIndex(ids) {
-    localStorage.setItem(INDEX_KEY, JSON.stringify(ids));
+    try {
+      localStorage.setItem(INDEX_KEY, JSON.stringify(ids));
+    } catch (e) {
+      throw new Error('保存失败：浏览器本地存储空间不足或不可用');
+    }
   }
 
   function loadTrip(id) {
@@ -68,7 +76,11 @@
   function saveTrip(trip, opts) {
     trip = S.normalizeTrip(trip);
     trip.updatedAt = new Date().toISOString();
-    localStorage.setItem(TRIP_PREFIX + trip.id, JSON.stringify(trip));
+    try {
+      localStorage.setItem(TRIP_PREFIX + trip.id, JSON.stringify(trip));
+    } catch (e) {
+      throw new Error('保存失败：浏览器禁用了本地存储或空间已满（约 5MB），请先导出备份并清理旧行程');
+    }
     const ids = index();
     if (ids.indexOf(trip.id) === -1) {
       ids.unshift(trip.id);
@@ -78,7 +90,7 @@
   }
 
   function deleteTrip(id) {
-    localStorage.removeItem(TRIP_PREFIX + id);
+    try { localStorage.removeItem(TRIP_PREFIX + id); } catch (e) { /* ignore */ }
     writeIndex(index().filter(function (x) { return x !== id; }));
   }
 
@@ -208,7 +220,7 @@
 
     async pushTrip(cfg, trip) {
       const session = await cloud.ensureSession(cfg);
-      const res = await fetch(cloud.restUrl(cfg, '?on_conflict=id'), {
+      const res = await fetch(cloud.restUrl(cfg, '?on_conflict=owner_id,id'), {
         method: 'POST',
         headers: Object.assign(authHeaders(cfg.anonKey, session.access_token), {
           Prefer: 'resolution=merge-duplicates,return=minimal',

@@ -7,13 +7,19 @@
 --   3. 登录使用邮箱 + 密码：请在 Authentication → Providers 中启用 Email，
 --      并关闭 "Confirm email"（否则注册后拿不到登录态）。
 --   4. 若你的项目启用了 RLS 但未暴露 public schema，请确认 API 设置包含 public。
+--   5. 主键为 (owner_id, id)：不同用户可以使用相同的行程 id（例如都导入示例行程），
+--      客户端上传时使用 on_conflict=owner_id,id。
+--      若已按旧版（id 单列主键）建表，请先执行迁移：
+--        alter table public.trips drop constraint trips_pkey;
+--        alter table public.trips add primary key (owner_id, id);
 -- ============================================================
 
 create table if not exists public.trips (
-  id text primary key,
+  id text not null,
   owner_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
   data jsonb not null,
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  primary key (owner_id, id)
 );
 
 create index if not exists trips_owner_idx on public.trips (owner_id, updated_at desc);

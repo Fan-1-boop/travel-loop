@@ -96,8 +96,8 @@
     return splitLines(text).map(function (line) {
       const p = line.split('|').map(function (s) { return s.trim(); });
       let t = p.length > 1 ? p[0] : '';
-      let u = p.length > 1 ? p[1] : p[0];
-      if (!/^https?:\/\//i.test(u)) return null;
+      let u = Sc.safeUrl(p.length > 1 ? p[1] : p[0]);
+      if (!u) return null;
       return { t: t || u, u: u };
     }).filter(Boolean);
   }
@@ -145,20 +145,30 @@
   /* ---------- 保存 ---------- */
   function persist() {
     if (!App.trip) return;
-    App.trip = Store.saveTrip(App.trip);
+    try {
+      App.trip = Store.saveTrip(App.trip);
+    } catch (e) {
+      toast((e && e.message) || '保存失败');
+    }
   }
   function scheduleSave() {
     clearTimeout(App.saveTimer);
     App.saveTimer = setTimeout(function () {
       App.saveTimer = null;
-      if (App.trip) Store.saveTrip(App.trip);
+      if (App.trip) {
+        try { App.trip = Store.saveTrip(App.trip); }
+        catch (e) { toast((e && e.message) || '保存失败'); }
+      }
     }, 450);
   }
   function flushSave() {
     if (App.saveTimer) {
       clearTimeout(App.saveTimer);
       App.saveTimer = null;
-      if (App.trip) App.trip = Store.saveTrip(App.trip);
+      if (App.trip) {
+        try { App.trip = Store.saveTrip(App.trip); }
+        catch (e) { toast((e && e.message) || '保存失败'); }
+      }
     }
   }
   function checkinOf(id, create) {
@@ -335,7 +345,8 @@
 
     const bookings = (trip.bookings || []).map(function (bk) {
       const links = (bk.links || []).map(function (l) {
-        return '<a class="btn ghost sm" href="' + at(l.u) + '" target="_blank" rel="noopener">' + esc(l.t) + ' ↗</a>';
+        const u = Sc.safeUrl(l.u);
+        return u ? '<a class="btn ghost sm" href="' + at(u) + '" target="_blank" rel="noopener noreferrer">' + esc(l.t) + ' ↗</a>' : '';
       }).join('');
       return '<div class="booking-card"><div class="booking-main"><div class="booking-head"><span class="chip">' + esc(bk.kind) + '</span><b>' + esc(bk.title) + '</b></div>' +
         (bk.note ? '<p class="muted pre-line">' + esc(bk.note) + '</p>' : '') +
@@ -416,7 +427,8 @@
     const navKey = it.nav || (it.type === 'spot' ? it.title : '');
     if (navKey) links.push('<a class="btn ghost sm" href="' + at(Sc.amapUrl(navKey, it.city)) + '" target="_blank" rel="noopener">地图 ↗</a>');
     (it.links || []).forEach(function (l) {
-      links.push('<a class="btn ghost sm" href="' + at(l.u) + '" target="_blank" rel="noopener">' + esc(l.t) + ' ↗</a>');
+      const u = Sc.safeUrl(l.u);
+      if (u) links.push('<a class="btn ghost sm" href="' + at(u) + '" target="_blank" rel="noopener noreferrer">' + esc(l.t) + ' ↗</a>');
     });
     if (links.length) body += '<div class="link-row">' + links.join('') + '</div>';
     if (it.budget != null) {
@@ -644,7 +656,8 @@
       c.id = base.id;
       c.createdAt = base.createdAt || c.createdAt;
       c.chat = base.chat;
-      c.checkins = Object.assign({}, base.checkins, raw.checkins || {});
+      // 打卡记录只保留本地状态，不让 AI 回包覆盖（AI 可能漏抄或编造记录）
+      c.checkins = base.checkins;
       delete c.isSample;
       c.updatedAt = new Date().toISOString();
       return Sc.normalizeTrip(c);
@@ -829,7 +842,12 @@
     $('#llmForm', modal).addEventListener('submit', function (e) {
       e.preventDefault();
       App.settings.llm = collectLlm();
-      Store.saveSettings(App.settings);
+      try {
+        Store.saveSettings(App.settings);
+      } catch (err) {
+        setMsg(msgEl, (err && err.message) || '保存设置失败', 'error');
+        return;
+      }
       toast('设置已保存');
       closeModal();
     });
@@ -934,7 +952,12 @@
     });
     $('#btnCloudLogout', modal).addEventListener('click', function () {
       App.settings.cloud.session = null;
-      Store.saveSettings(App.settings);
+      try {
+        Store.saveSettings(App.settings);
+      } catch (err) {
+        setMsg(cloudMsg, (err && err.message) || '保存设置失败', 'error');
+        return;
+      }
       updateCloudUi();
       setMsg(cloudMsg, '已退出云端登录（本地行程不受影响）');
     });
@@ -1235,7 +1258,10 @@
           budgetBasis: $('#itBasis', modal).value.trim(),
         };
         const bv = $('#itBudget', modal).value.trim();
-        if (bv !== '') raw.budget = Number(bv);
+        if (bv !== '') {
+          const bn = Number(bv);
+          if (Number.isFinite(bn)) raw.budget = bn;
+        }
         if (!raw.title) { toast('请填写标题'); return; }
         const item = Sc.normalizeItem(raw);
         if (cur) {
@@ -1486,6 +1512,11 @@
     document.addEventListener('change', onChange);
     document.addEventListener('input', onInput);
     document.addEventListener('keydown', onKeydown);
+    // 手机切后台 / 关闭页面前立即落盘，避免 450ms 防抖窗口内丢最后一次输入
+    window.addEventListener('pagehide', flushSave);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') flushSave();
+    });
     syncRoute();
     render();
 

@@ -63,7 +63,7 @@ window.TL = window.TL || {};
   }
 
   function parseMoney(v) {
-    if (typeof v === 'number') return v;
+    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
     const m = str(v).replace(/[,，\s¥￥元]/g, '');
     if (m === '') return null;
     const n = Number(m);
@@ -161,11 +161,19 @@ window.TL = window.TL || {};
     }).filter(function (p) { return p.name; });
   }
 
+  /* 链接协议白名单：仅允许 http(s) 与 mailto，避免 javascript:/data: 等注入 */
+  function safeUrl(u) {
+    const s = str(u).trim();
+    if (!s) return '';
+    if (/[\u0000-\u001f\u007f]/.test(s)) return '';
+    return /^(https?:\/\/|mailto:)/i.test(s) ? s : '';
+  }
+
   function normalizeLinks(list) {
     return arr(list).map(function (l) {
       if (!l) return null;
       const t = str(l.t || l.title || l.name);
-      const u = str(l.u || l.url);
+      const u = safeUrl(l.u != null ? l.u : l.url);
       if (!t && !u) return null;
       if (!u) return null;
       return { t: t || u, u: u };
@@ -245,6 +253,14 @@ window.TL = window.TL || {};
     const b = t.budget && typeof t.budget === 'object' ? t.budget : {};
     const cats = Object.assign({}, CORE_CATS, b.cats && typeof b.cats === 'object' ? b.cats : {});
     const days = arr(t.days).map(normalizeDay);
+    // 条目 id 全局唯一：跨天重复的 id 会让打卡记录串台
+    const itemSeen = {};
+    days.forEach(function (d) {
+      d.items.forEach(function (it) {
+        while (itemSeen[it.id]) it.id = uid('i');
+        itemSeen[it.id] = true;
+      });
+    });
     const checklistSeen = {};
     const checklist = arr(t.checklist).map(function (c) {
       const id = cleanId(c && c.id) || uid('c');
@@ -645,6 +661,7 @@ window.TL = window.TL || {};
     esc: esc,
     escAttr: escAttr,
     rich: rich,
+    safeUrl: safeUrl,
     parseMoney: parseMoney,
     fmtMoney: fmtMoney,
     todayISO: todayISO,

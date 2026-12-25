@@ -1,0 +1,10 @@
+{
+  "name": "travel-loop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "旅行闭环 Travel Loop：本地优先、可自带大模型 Key 的旅行攻略与打卡记账 Web App（无构建，原生 JS）",
+  "scripts": {
+    "test": "node --test"
+  },
+  "license": "MIT"
+}
